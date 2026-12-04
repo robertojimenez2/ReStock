@@ -1,0 +1,435 @@
+{
+  "info": {
+    "_postman_id": "b7f3c1a2-9d4e-4c8a-8f10-restockmongo",
+    "name": "ReStockMX - MongoDB CRUD (REST + GraphQL)",
+    "description": "Colección de pruebas para el CRUD de materiales sobre MongoDB. Incluye la misma operación en REST y en GraphQL para comparar ambas arquitecturas.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrlRest",
+      "value": "http://localhost:8001"
+    },
+    {
+      "key": "baseUrlGraphQL",
+      "value": "http://localhost:8002/graphql"
+    },
+    {
+      "key": "materialId",
+      "value": "66f100000000000000000001"
+    }
+  ],
+  "item": [
+    {
+      "name": "REST",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrlRest}}/health",
+              "host": [
+                "{{baseUrlRest}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar materiales",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrlRest}}/materials?limit=20",
+              "host": [
+                "{{baseUrlRest}}"
+              ],
+              "path": [
+                "materials"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Devuelve un arreglo', function () { pm.expect(body).to.be.an('array'); });",
+                  "if (body.length > 0) { pm.collectionVariables.set('materialId', body[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Obtener material por ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrlRest}}/materials/{{materialId}}",
+              "host": [
+                "{{baseUrlRest}}"
+              ],
+              "path": [
+                "materials",
+                "{{materialId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Tiene id', function () { pm.expect(body.id).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear material",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Material de prueba REST\",\n  \"category\": \"Plásticos\",\n  \"description\": \"Creado desde Postman (REST)\",\n  \"status\": \"ACTIVE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrlRest}}/materials",
+              "host": [
+                "{{baseUrlRest}}"
+              ],
+              "path": [
+                "materials"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Devuelve id', function () { pm.expect(body.id).to.be.a('string'); });",
+                  "pm.collectionVariables.set('materialId', body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar material",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Actualizado desde Postman (REST)\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrlRest}}/materials/{{materialId}}",
+              "host": [
+                "{{baseUrlRest}}"
+              ],
+              "path": [
+                "materials",
+                "{{materialId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Descripción actualizada', function () { pm.expect(body.description).to.include('REST'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar material",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrlRest}}/materials/{{materialId}}",
+              "host": [
+                "{{baseUrlRest}}"
+              ],
+              "path": [
+                "materials",
+                "{{materialId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GraphQL",
+      "item": [
+        {
+          "name": "Listar materiales",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ListarMateriales {\n  materials(limit: 20) {\n    id\n    name\n    category\n    description\n    status\n    createdAt\n    updatedAt\n  }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrlGraphQL}}",
+              "host": [
+                "{{baseUrlGraphQL}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', function () { pm.expect(body.errors).to.be.undefined; });",
+                  "pm.test('Devuelve materiales', function () { pm.expect(body.data.materials).to.be.an('array'); });",
+                  "if (body.data.materials.length > 0) { pm.collectionVariables.set('materialId', body.data.materials[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Obtener material por ID",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query ObtenerMaterial($id: ID!) {\n  material(id: $id) {\n    id\n    name\n    category\n    description\n    status\n    createdAt\n    updatedAt\n  }\n}",
+                "variables": "{\n  \"id\": \"{{materialId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrlGraphQL}}",
+              "host": [
+                "{{baseUrlGraphQL}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', function () { pm.expect(body.errors).to.be.undefined; });",
+                  "pm.test('Devuelve material', function () { pm.expect(body.data.material.id).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear material",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation CrearMaterial($input: MaterialCreateInput!) {\n  createMaterial(input: $input) {\n    id\n    name\n    category\n    description\n    status\n  }\n}",
+                "variables": "{\n  \"input\": {\n    \"name\": \"Material de prueba GraphQL\",\n    \"category\": \"Plásticos\",\n    \"description\": \"Creado desde Postman (GraphQL)\",\n    \"status\": \"ACTIVE\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrlGraphQL}}",
+              "host": [
+                "{{baseUrlGraphQL}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', function () { pm.expect(body.errors).to.be.undefined; });",
+                  "pm.test('Devuelve id', function () { pm.expect(body.data.createMaterial.id).to.be.a('string'); });",
+                  "pm.collectionVariables.set('materialId', body.data.createMaterial.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar material",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation ActualizarMaterial($id: ID!, $input: MaterialUpdateInput!) {\n  updateMaterial(id: $id, input: $input) {\n    id\n    name\n    category\n    description\n    status\n    updatedAt\n  }\n}",
+                "variables": "{\n  \"id\": \"{{materialId}}\",\n  \"input\": {\n    \"description\": \"Actualizado desde Postman (GraphQL)\"\n  }\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrlGraphQL}}",
+              "host": [
+                "{{baseUrlGraphQL}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', function () { pm.expect(body.errors).to.be.undefined; });",
+                  "pm.test('Descripción actualizada', function () { pm.expect(body.data.updateMaterial.description).to.include('GraphQL'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar material",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation EliminarMaterial($id: ID!) {\n  deleteMaterial(id: $id)\n}",
+                "variables": "{\n  \"id\": \"{{materialId}}\"\n}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrlGraphQL}}",
+              "host": [
+                "{{baseUrlGraphQL}}"
+              ],
+              "path": []
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', function () { pm.expect(body.errors).to.be.undefined; });",
+                  "pm.test('Eliminado', function () { pm.expect(body.data.deleteMaterial).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

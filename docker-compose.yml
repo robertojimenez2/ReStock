@@ -79,8 +79,94 @@ services:
     networks:
       - restock
 
+  mongodb:
+    build:
+      context: ./mongodb
+      dockerfile: Dockerfile
+    image: restock-mongodb
+    container_name: restock-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - restock
+
+  crud-rest:
+    build:
+      context: ./crud-mongo
+      dockerfile: Dockerfile
+    image: restock-crud-rest
+    container_name: restock-crud-rest
+    restart: unless-stopped
+    command:
+      - uvicorn
+      - rest_app:app
+      - --app-dir
+      - src
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8001"
+    environment:
+      MONGO_URL: ${MONGO_URL:-mongodb://mongodb:27017}
+      MONGO_DB: ${MONGO_DB:-restock_mongo}
+      MONGO_COLLECTION: ${MONGO_COLLECTION:-materials}
+    ports:
+      - "8001:8001"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - restock
+
+  crud-graphql:
+    build:
+      context: ./crud-mongo
+      dockerfile: Dockerfile
+    image: restock-crud-graphql
+    container_name: restock-crud-graphql
+    restart: unless-stopped
+    command:
+      - uvicorn
+      - graphql_app:app
+      - --app-dir
+      - src
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8002"
+    environment:
+      MONGO_URL: ${MONGO_URL:-mongodb://mongodb:27017}
+      MONGO_DB: ${MONGO_DB:-restock_mongo}
+      MONGO_COLLECTION: ${MONGO_COLLECTION:-materials}
+    ports:
+      - "8002:8002"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8002/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - restock
+
 volumes:
   postgres_data:
+  mongo_data:
 
 networks:
   restock:

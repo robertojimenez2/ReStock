@@ -377,6 +377,87 @@ With coverage:
 uv run pytest --cov=src
 ```
 
+## CRUD MongoDB (REST + GraphQL)
+
+Como parte del entregable académico, el repositorio incluye un CRUD de `materials`
+sobre **MongoDB** con dos arquitecturas equivalentes:
+
+| API | Puerto | URL |
+|---|---|---|
+| REST | 8001 | http://localhost:8001/docs |
+| GraphQL | 8002 | http://localhost:8002/graphql |
+
+Ambas APIs comparten la misma colección (`restock_mongo.materials`) y la misma
+capa de repositorio, por lo que sirven para comparar REST vs GraphQL.
+
+### Ejecutar con Docker Compose
+
+Desde la raíz del repositorio:
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Servicios del CRUD:
+
+```text
+MongoDB          localhost:27017
+CRUD REST        http://localhost:8001
+Swagger REST     http://localhost:8001/docs
+CRUD GraphQL     http://localhost:8002/graphql
+```
+
+La imagen de MongoDB ejecuta el seed automáticamente la primera vez que se crea
+el volumen. Para volver a sembrar:
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+### Ejecutar sin Docker Compose (`docker network create/connect`)
+
+```bash
+docker network create restock-net
+
+docker build -t restock-mongodb ./mongodb
+docker build -t restock-crud ./crud-mongo
+
+docker run -d --name restock-mongodb --network restock-net \
+  -p 27017:27017 -v restock-mongo-data:/data/db restock-mongodb
+
+docker run -d --name restock-crud-rest --network restock-net \
+  -p 8001:8001 -e MONGO_URL=mongodb://restock-mongodb:27017 \
+  restock-crud uvicorn rest_app:app --app-dir src --host 0.0.0.0 --port 8001
+
+docker run -d --name restock-crud-graphql --network restock-net \
+  -p 8002:8002 -e MONGO_URL=mongodb://restock-mongodb:27017 \
+  restock-crud uvicorn graphql_app:app --app-dir src --host 0.0.0.0 --port 8002
+```
+
+Los contenedores se comunican por nombre dentro de la red; por eso `MONGO_URL`
+apunta a `restock-mongodb`.
+
+### Probar en Postman
+
+Importar en Postman:
+
+```text
+postman/ReStock-Mongo-CRUD.postman_collection.json
+postman/local.postman_environment.json
+```
+
+Seleccionar el environment **ReStockMX Local** y ejecutar las carpetas:
+
+- **REST**: health → listar → obtener → crear → actualizar → eliminar.
+- **GraphQL**: listar → obtener → crear → actualizar → eliminar.
+
+La colección guarda automáticamente el `id` del material creado en la variable
+`materialId`, por lo que las peticiones posteriores funcionan sin edición manual.
+
+> Documentación completa: ver el `README.md` de la raíz del repositorio.
+
 ## The backend in one sentence
 
 > **FastAPI is the entry point; the services contain ReStockMX’s intelligence; PostgreSQL preserves the platform’s operational knowledge.**
