@@ -446,9 +446,11 @@ Importar en Postman:
 ```text
 postman/ReStock-Mongo-CRUD.postman_collection.json
 postman/local.postman_environment.json
+postman/kubernetes.postman_environment.json
 ```
 
-Seleccionar el environment **ReStockMX Local** y ejecutar las carpetas:
+Seleccionar **ReStockMX Local** (Docker Compose) o **ReStockMX Kubernetes**
+(NodePort `30001` / `30002`) y ejecutar las carpetas:
 
 - **REST**: health → listar → obtener → crear → actualizar → eliminar.
 - **GraphQL**: listar → obtener → crear → actualizar → eliminar.
@@ -456,7 +458,24 @@ Seleccionar el environment **ReStockMX Local** y ejecutar las carpetas:
 La colección guarda automáticamente el `id` del material creado en la variable
 `materialId`, por lo que las peticiones posteriores funcionan sin edición manual.
 
-> Documentación completa: ver el `README.md` de la raíz del repositorio.
+### Desplegar en Kubernetes (Docker Desktop)
+
+El manifiesto `k8s.yaml` de la raíz despliega MongoDB (StatefulSet con PVC) y
+las dos APIs con 2 réplicas cada una:
+
+```bash
+docker compose build mongodb crud-rest crud-graphql
+kubectl apply -f k8s.yaml
+kubectl get pods -n restock
+```
+
+| API | URL |
+|---|---|
+| REST | http://localhost:30001 |
+| GraphQL | http://localhost:30002/graphql |
+
+> Documentación completa (prerrequisitos, verificación, Postman, escalado y
+> solución de problemas): ver el `README.md` de la raíz del repositorio.
 
 ## The backend in one sentence
 

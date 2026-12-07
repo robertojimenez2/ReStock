@@ -55,6 +55,7 @@ La plataforma permite:
 | CRUD REST sobre MongoDB | FastAPI + MongoDB | `crud-mongo/` (puerto 8001) |
 | CRUD GraphQL sobre MongoDB | FastAPI + Strawberry + MongoDB | `crud-mongo/` (puerto 8002) |
 | Imagen MongoDB con datos iniciales | Docker + `mongo:7` | `mongodb/` |
+| Despliegue en Kubernetes | Deployment + Service + StatefulSet | `k8s.yaml` |
 | Pruebas de API | Postman | `postman/` |
 
 ## Arquitectura general
@@ -134,8 +135,10 @@ ReStock/
 │
 ├── postman/
 │   ├── ReStock-Mongo-CRUD.postman_collection.json
-│   └── local.postman_environment.json
+│   ├── local.postman_environment.json
+│   └── kubernetes.postman_environment.json
 │
+├── k8s.yaml                    # Namespace, ConfigMap, StatefulSet y Deployments
 ├── docker-compose.yml
 ├── .env.example
 └── README.md
@@ -341,22 +344,23 @@ Variables de ejemplo para crear:
 
 ## Pruebas en Postman
 
-El repositorio incluye una colección y un environment listos para importar:
+El repositorio incluye una colección y dos environments listos para importar:
 
 ```text
 postman/
 ├── ReStock-Mongo-CRUD.postman_collection.json
-└── local.postman_environment.json
+├── local.postman_environment.json          # Docker Compose (8001 / 8002)
+└── kubernetes.postman_environment.json     # Kubernetes NodePort (30001 / 30002)
 ```
 
 Pasos:
 
 1. Abrir Postman.
-2. Importar ambos archivos (`File → Import`).
-3. Seleccionar el environment **ReStockMX Local**.
+2. Importar la colección y el environment que corresponda (`File → Import`).
+3. Seleccionar **ReStockMX Local** (Docker Compose) o **ReStockMX Kubernetes** (Kubernetes).
 4. Verificar las variables:
-   - `baseUrlRest` = `http://localhost:8001`
-   - `baseUrlGraphQL` = `http://localhost:8002/graphql`
+   - `baseUrlRest` = `http://localhost:8001` (local) o `http://localhost:30001` (Kubernetes)
+   - `baseUrlGraphQL` = `http://localhost:8002/graphql` (local) o `http://localhost:30002/graphql` (Kubernetes)
    - `materialId` = id de un material sembrado
 5. Ejecutar las carpetas en orden:
    - **REST**: health → listar → obtener → crear → actualizar → eliminar.
@@ -434,6 +438,161 @@ docker rm -f restock-crud-rest restock-crud-graphql restock-mongodb
 docker network rm restock-net
 docker volume rm restock-mongo-data
 ```
+
+## Despliegue en Kubernetes (Docker Desktop)
+
+El archivo [`k8s.yaml`](k8s.yaml) contiene todos los recursos necesarios para desplegar el CRUD de MongoDB en el clúster local de Docker Desktop.
+
+### Recursos desplegados
+
+| Recurso | Nombre | Réplicas | Acceso |
+|---|---|---|---|
+| Namespace | `restock` | — | — |
+| ConfigMap | `crud-config` | — | Variables de conexión |
+| StatefulSet | `mongodb` | 1 | `mongodb:27017` (interno) |
+| Deployment | `crud-rest` | 2 | NodePort `30001` |
+| Deployment | `crud-graphql` | 2 | NodePort `30002` |
+
+MongoDB se modela como `StatefulSet` porque es una base de datos con estado y usa un `PersistentVolumeClaim`. Los dos Deployments de API cumplen con **2 réplicas cada uno**; el `StatefulSet` de MongoDB se mantiene en 1 réplica para evitar dos instancias escribiendo el mismo volumen de datos.
+
+### Prerrequisitos
+
+1. Docker Desktop con Kubernetes habilitado:
+
+   `Settings → Kubernetes → Enable Kubernetes → Apply & Restart`
+
+2. `kubectl` disponible y apuntando al contexto local:
+
+   ```bash
+   kubectl config use-context docker-desktop
+   kubectl get nodes
+   ```
+
+3. Construir las imágenes localmente. Docker Desktop comparte las imágenes del daemon con el clúster:
+
+   ```bash
+   docker compose build mongodb crud-rest crud-graphql
+   ```
+
+### Desplegar
+
+```bash
+kubectl apply -f k8s.yaml
+```
+
+### Verificar
+
+```bash
+kubectl get pods -n restock
+kubectl get services -n restock
+kubectl rollout status deployment/crud-rest -n restock
+kubectl rollout status deployment/crud-graphql -n restock
+kubectl rollout status statefulset/mongodb -n restock
+```
+
+Resultado esperado:
+
+```text
+NAME                            READY   STATUS    RESTARTS
+mongodb-0                       1/1     Running   0
+crud-rest-xxxxxxxxxx-aaaaa      1/1     Running   0
+crud-rest-xxxxxxxxxx-bbbbb      1/1     Running   0
+crud-graphql-xxxxxxxxxx-ccccc   1/1     Running   0
+crud-graphql-xxxxxxxxxx-ddddd   1/1     Running   0
+```
+
+### Probar las APIs
+
+| API | URL |
+|---|---|
+| REST | http://localhost:30001 |
+| Swagger REST | http://localhost:30001/docs |
+| GraphQL / GraphiQL | http://localhost:30002/graphql |
+| Health REST | http://localhost:30001/health |
+| Health GraphQL | http://localhost:30002/health |
+
+Verificar que el seed de MongoDB esté presente (debe devolver `6`):
+
+```bash
+kubectl exec -n restock statefulset/mongodb -- mongosh --quiet \
+  --eval 'db.getSiblingDB("restock_mongo").materials.countDocuments()'
+```
+
+Ejemplo REST:
+
+```bash
+curl -s "http://localhost:30001/materials?limit=2"
+```
+
+Ejemplo GraphQL:
+
+```bash
+curl -s -X POST http://localhost:30002/graphql \
+  -H "Content-Type: application/json" \
+  -d '{"query":"query { materials(limit: 2) { id name category status } }"}'
+```
+
+### Probar con Postman
+
+1. Importar `postman/ReStock-Mongo-CRUD.postman_collection.json`.
+2. Importar el environment `postman/kubernetes.postman_environment.json`.
+3. Seleccionar el environment **ReStockMX Kubernetes**.
+4. Ejecutar las carpetas **REST** y **GraphQL** en el mismo orden que en Docker Compose.
+
+Variables del environment:
+
+```text
+baseUrlRest      = http://localhost:30001
+baseUrlGraphQL   = http://localhost:30002/graphql
+materialId       = 66f100000000000000000001
+```
+
+### Si NodePort no responde en Docker Desktop para Linux
+
+Usar `port-forward` y apuntar Postman a `localhost:8001` / `localhost:8002/graphql`:
+
+```bash
+kubectl port-forward -n restock svc/crud-rest 8001:8001
+kubectl port-forward -n restock svc/crud-graphql 8002:8002
+```
+
+### Escalar, reiniciar y re-sembrar
+
+```bash
+# Escalar las APIs
+kubectl scale deployment/crud-rest --replicas=2 -n restock
+kubectl scale deployment/crud-graphql --replicas=2 -n restock
+
+# Reiniciar los pods de una API
+kubectl rollout restart deployment/crud-rest -n restock
+
+# Re-sembrar MongoDB (elimina el PVC y vuelve a crear el pod)
+kubectl delete statefulset mongodb -n restock
+kubectl delete pvc -n restock -l app=mongodb
+kubectl apply -f k8s.yaml
+```
+
+### Eliminar el despliegue
+
+```bash
+kubectl delete -f k8s.yaml
+```
+
+Si el namespace queda con recursos:
+
+```bash
+kubectl delete namespace restock
+```
+
+### Solución de problemas
+
+| Síntoma | Causa probable | Solución |
+|---|---|---|
+| `ImagePullBackOff` / `ErrImageNeverPull` | Imágenes no construidas localmente | `docker compose build mongodb crud-rest crud-graphql` |
+| PVC en `Pending` | Sin StorageClass predeterminada | Verificar `kubectl get storageclass` en Docker Desktop |
+| Pods en `CrashLoopBackOff` | MongoDB no listo o variables incorrectas | `kubectl logs -n restock <pod>` |
+| NodePort inaccesible | Restricción de red local | Usar `kubectl port-forward` |
+| Datos no re-sembrados | El PVC de MongoDB ya existe | Borrar el PVC y recrear el StatefulSet |
 
 ## Comparación REST vs GraphQL
 
@@ -553,6 +712,20 @@ docker exec -it restock-mongodb mongosh
 use restock_mongo
 db.materials.find().pretty()
 ```
+
+## Conclusiones del equipo
+
+El desarrollo de este proyecto permitió comparar dos formas de exponer el mismo dominio y dos modelos de persistencia, además de llevar el CRUD a un entorno de orquestación con Kubernetes.
+
+- **REST vs GraphQL:** REST resultó más directo de implementar, documentar y cachear; GraphQL ofreció un único endpoint y la posibilidad de que el cliente solicite exactamente los campos que necesita, reduciendo el over-fetching. Al compartir repositorio y colección, se confirmó que la lógica de negocio puede reutilizarse y que la diferencia principal está en la capa de exposición.
+- **MongoDB vs PostgreSQL:** MongoDB facilitó un modelo flexible y rápido de iterar para el catálogo de materiales; PostgreSQL sigue siendo la mejor opción para las relaciones y transacciones del proyecto principal. La convivencia de ambos permitió entender cuándo conviene cada paradigma.
+- **Docker Compose vs Kubernetes:** Compose simplificó el desarrollo local; Kubernetes aportó réplicas, auto-recuperación, descubrimiento mediante Services y una separación clara entre workloads stateless (`Deployment`) y stateful (`StatefulSet` + PVC). También evidenció que una base de datos requiere un tratamiento distinto al de una API.
+- **Aprendizajes técnicos:** separación de capas, seed reproducible, comunicación por nombre de servicio, imágenes locales compartidas con Docker Desktop, probes de salud y límites reales de un clúster de un solo nodo.
+- **Recomendaciones y trabajo futuro:** migrar MongoDB a un replica set o a MongoDB Atlas, incorporar Ingress con TLS, gestionar secretos con `Secret`/Sealed Secrets, añadir Helm o Kustomize, publicar imágenes en un registro, implementar observabilidad y automatizar el despliegue con CI/CD. También queda como siguiente paso integrar el frontend con las APIs desplegadas y ampliar las pruebas automatizadas.
+
+En conjunto, el proyecto cumplió el objetivo de construir un CRUD funcional con dos arquitecturas de API, datos iniciales reproducibles, imágenes Docker y un despliegue orquestado en Kubernetes, manteniendo la aplicación principal sobre PostgreSQL sin afectar su funcionamiento.
+
+**Equipo:** Roberto Jimenez.
 
 ## Documentación adicional
 

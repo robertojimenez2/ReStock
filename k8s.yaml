@@ -1,0 +1,277 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: restock
+  labels:
+    app.kubernetes.io/part-of: restock
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crud-config
+  namespace: restock
+  labels:
+    app.kubernetes.io/part-of: restock
+data:
+  MONGO_URL: mongodb://mongodb:27017
+  MONGO_DB: restock_mongo
+  MONGO_COLLECTION: materials
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+  namespace: restock
+  labels:
+    app: mongodb
+    app.kubernetes.io/part-of: restock
+spec:
+  clusterIP: None
+  selector:
+    app: mongodb
+  ports:
+    - name: mongo
+      port: 27017
+      targetPort: 27017
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mongodb
+  namespace: restock
+  labels:
+    app: mongodb
+    app.kubernetes.io/part-of: restock
+spec:
+  serviceName: mongodb
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mongodb
+  template:
+    metadata:
+      labels:
+        app: mongodb
+    spec:
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: mongodb
+          image: restock-mongodb:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: mongo
+              containerPort: 27017
+          volumeMounts:
+            - name: mongo-data
+              mountPath: /data/db
+          readinessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --eval
+                - db.adminCommand('ping').ok
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command:
+                - mongosh
+                - --quiet
+                - --eval
+                - db.adminCommand('ping').ok
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+  volumeClaimTemplates:
+    - metadata:
+        name: mongo-data
+        labels:
+          app: mongodb
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crud-rest
+  namespace: restock
+  labels:
+    app: crud-rest
+    app.kubernetes.io/part-of: restock
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: crud-rest
+  template:
+    metadata:
+      labels:
+        app: crud-rest
+    spec:
+      containers:
+        - name: crud-rest
+          image: restock-crud-rest:latest
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn"]
+          args:
+            - rest_app:app
+            - --app-dir
+            - src
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8001"
+          ports:
+            - name: http
+              containerPort: 8001
+          envFrom:
+            - configMapRef:
+                name: crud-config
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crud-rest
+  namespace: restock
+  labels:
+    app: crud-rest
+    app.kubernetes.io/part-of: restock
+spec:
+  type: NodePort
+  selector:
+    app: crud-rest
+  ports:
+    - name: http
+      port: 8001
+      targetPort: http
+      nodePort: 30001
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: crud-graphql
+  namespace: restock
+  labels:
+    app: crud-graphql
+    app.kubernetes.io/part-of: restock
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: crud-graphql
+  template:
+    metadata:
+      labels:
+        app: crud-graphql
+    spec:
+      containers:
+        - name: crud-graphql
+          image: restock-crud-graphql:latest
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn"]
+          args:
+            - graphql_app:app
+            - --app-dir
+            - src
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8002"
+          ports:
+            - name: http
+              containerPort: 8002
+          envFrom:
+            - configMapRef:
+                name: crud-config
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crud-graphql
+  namespace: restock
+  labels:
+    app: crud-graphql
+    app.kubernetes.io/part-of: restock
+spec:
+  type: NodePort
+  selector:
+    app: crud-graphql
+  ports:
+    - name: http
+      port: 8002
+      targetPort: http
+      nodePort: 30002
