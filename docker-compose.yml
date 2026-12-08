@@ -87,7 +87,7 @@ services:
     container_name: restock-mongodb
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "${MONGO_HOST_PORT:-27018}:27017"
     volumes:
       - mongo_data:/data/db
     healthcheck:

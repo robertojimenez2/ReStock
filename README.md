@@ -202,7 +202,7 @@ docker compose up --build
 | Swagger del CRUD REST | http://localhost:8001/docs |
 | CRUD GraphQL (MongoDB) | http://localhost:8002/graphql |
 | PostgreSQL | localhost:5432 |
-| MongoDB | localhost:27017 |
+| MongoDB | localhost:27018 |
 
 6. Detener los servicios:
 
@@ -226,7 +226,7 @@ docker compose down -v
 | `migrate` | build `./backend` | `restock-migrate` | — |
 | `backend` | build `./backend` | `restock-backend` | 8000 |
 | `frontend` | build `./frontend` | `restock-frontend` | 3000 |
-| `mongodb` | `restock-mongodb` | `restock-mongodb` | 27017 |
+| `mongodb` | `restock-mongodb` | `restock-mongodb` | 27018 (host) / 27017 (red interna) |
 | `crud-rest` | `restock-crud-rest` | `restock-crud-rest` | 8001 |
 | `crud-graphql` | `restock-crud-graphql` | `restock-crud-graphql` | 8002 |
 
