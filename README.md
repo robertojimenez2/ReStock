@@ -175,7 +175,7 @@ No es necesario instalar Python ni Node para probar con Docker.
 2. Clonar el repositorio y entrar a la carpeta:
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/robertojimenez2/ReStock
 cd ReStock
 ```
 
